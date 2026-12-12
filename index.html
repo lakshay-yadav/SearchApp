@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Institution Finder — OpenStreetMap Directory Builder</title>
+  <meta name="description" content="Discover schools, colleges, coaching centres, preschools, sports academies, and water parks in any city and export to CSV, Excel, and PDF." />
+  <link rel="icon" type="image/svg+xml" href="./assets/logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/style.css" />
+
+  <!-- Client-side Libraries (No Backend Required) -->
+  <script defer src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.4/jspdf.plugin.autotable.min.js"></script>
+  <script defer src="./js/categories.js"></script>
+  <script defer src="./js/location.js"></script>
+  <script defer src="./js/osm-search.js"></script>
+  <script defer src="./js/results.js"></script>
+  <script defer src="./js/exports.js"></script>
+  <script defer src="./js/app.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="container app-header__inner">
+      <div class="brand">
+        <img src="./assets/logo.svg" alt="Institution Finder Logo" class="brand__logo" width="44" height="44" />
+        <div>
+          <h1 class="brand__title">Institution Finder</h1>
+          <p class="brand__subtitle">Discover institutions in any city and build your own directory.</p>
+        </div>
+      </div>
+      <div class="header-badge" title="100% Client-Side OpenStreetMap Explorer">
+        <i data-lucide="shield-check" class="icon-sm"></i>
+        <span>100% Client-Side • OpenStreetMap</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Search Panel -->
+    <section class="card search-card" aria-labelledby="searchHeading">
+      <div class="card__header">
+        <div>
+          <h2 id="searchHeading" class="card__title">Search Location &amp; Categories</h2>
+          <p class="card__subtitle">Enter a city, state/region, and country to retrieve publicly mapped institutions.</p>
+        </div>
+      </div>
+
+      <form id="searchForm" class="search-form" novalidate>
+        <div class="input-grid">
+          <div class="form-group">
+            <label for="cityInput" class="form-label">City <span class="required">*</span></label>
+            <input
+              type="text"
+              id="cityInput"
+              name="city"
+              class="form-control"
+              placeholder="e.g., Gurugram"
+              required
+              autocomplete="address-level2"
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="stateInput" class="form-label">State / Region <span class="required">*</span></label>
+            <input
+              type="text"
+              id="stateInput"
+              name="state"
+              class="form-control"
+              placeholder="e.g., Haryana"
+              required
+              autocomplete="address-level1"
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="countryInput" class="form-label">Country <span class="required">*</span></label>
+            <input
+              type="text"
+              id="countryInput"
+              name="country"
+              class="form-control"
+              value="India"
+              placeholder="e.g., India"
+              required
+              autocomplete="country-name"
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="radiusSelect" class="form-label">Search Scope</label>
+            <select id="radiusSelect" name="radius" class="form-control">
+              <option value="city">Entire City (OSM boundary box)</option>
+              <option value="2">2 km radius</option>
+              <option value="5">5 km radius</option>
+              <option value="10">10 km radius</option>
+              <option value="12" selected>12 km radius (Recommended)</option>
+              <option value="15">15 km radius</option>
+              <option value="25">25 km radius</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Category Selection -->
+        <div class="category-section">
+          <div class="category-section__header">
+            <span class="form-label">Institution Categories</span>
+            <div class="category-actions">
+              <button type="button" id="selectAllBtn" class="btn-link">Select All</button>
+              <span class="divider-dot">•</span>
+              <button type="button" id="clearAllBtn" class="btn-link">Clear All</button>
+            </div>
+          </div>
+
+          <div id="categoryGrid" class="category-grid" role="group" aria-label="Institution Categories">
+            <!-- Populated dynamically by js/app.js -->
+          </div>
+        </div>
+
+        <div id="largeSearchWarning" class="notice-banner notice-banner--warning" hidden>
+          <i data-lucide="clock" class="icon-sm"></i>
+          <span>12 km radius is the recommended starting point and matches the standalone script comparison. Entire-city searches use the location bounding box and may take longer.</span>
+        </div>
+
+        <div class="form-footer">
+          <p class="form-hint">
+            <i data-lucide="info" class="icon-xs"></i>
+            Data is fetched live from OpenStreetMap (Nominatim &amp; Overpass API). Missing phone/email/website fields reflect unmapped OSM tags.
+          </p>
+          <button type="submit" id="findBtn" class="btn btn--primary">
+            <i data-lucide="search" class="icon-sm"></i>
+            Find Institutions
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Progress Indicator -->
+    <div id="progressBanner" class="status-banner status-banner--progress" role="status" aria-live="polite" hidden>
+      <div class="status-banner__content">
+        <span class="spinner spinner--dark"></span>
+        <span id="progressText">Searching OpenStreetMap...</span>
+      </div>
+      <button type="button" id="cancelSearchBtn" class="btn btn--ghost btn--sm">Cancel</button>
+    </div>
+
+    <!-- Error / Retry Banner -->
+    <div id="errorBanner" class="status-banner status-banner--error" role="alert" hidden>
+      <div class="status-banner__content">
+        <i data-lucide="alert-circle" class="icon-sm"></i>
+        <span id="errorText">Something went wrong.</span>
+      </div>
+      <button type="button" id="retryBtn" class="btn btn--outline btn--sm">
+        <i data-lucide="refresh-cw" class="icon-xs"></i> Retry
+      </button>
+    </div>
+
+    <!-- Results Dashboard -->
+    <section id="dashboardSection" class="dashboard-section" hidden>
+      <div id="partialWarningBanner" class="notice-banner notice-banner--warning" hidden>
+        <i data-lucide="alert-triangle" class="icon-sm"></i>
+        <span id="partialWarningText"></span>
+      </div>
+
+      <div class="dashboard-header">
+        <div>
+          <h2 class="dashboard-title">Discovered Institutions</h2>
+          <div class="location-pill">
+            <i data-lucide="map-pin" class="icon-xs"></i>
+            <span id="locationBadge">—</span>
+          </div>
+        </div>
+
+        <div class="export-bar">
+          <span id="exportStatus" class="export-status" aria-live="polite"></span>
+          <button type="button" id="exportCsvBtn" class="btn btn--secondary" disabled>
+            <i data-lucide="file-text" class="icon-sm"></i> CSV
+          </button>
+          <button type="button" id="exportExcelBtn" class="btn btn--secondary" disabled>
+            <i data-lucide="file-spreadsheet" class="icon-sm"></i> Excel
+          </button>
+          <button type="button" id="exportPdfBtn" class="btn btn--primary" disabled>
+            <i data-lucide="file-down" class="icon-sm"></i> PDF Report
+          </button>
+        </div>
+      </div>
+
+      <!-- Statistics Cards -->
+      <div id="statsGrid" class="stats-grid" aria-label="Search Statistics">
+        <!-- Populated by js/results.js -->
+      </div>
+
+      <!-- Category Tabs & Table Card -->
+      <div class="card results-card">
+        <div id="tabsContainer" class="tabs-bar" role="tablist" aria-label="Category Groups">
+          <!-- Populated by js/results.js -->
+        </div>
+
+        <div class="table-toolbar">
+          <div class="search-box">
+            <i data-lucide="search" class="search-box__icon"></i>
+            <input
+              type="search"
+              id="tableSearchInput"
+              class="form-control form-control--search"
+              placeholder="Filter by institution name, address, or PIN..."
+              aria-label="Filter institutions"
+            />
+          </div>
+
+          <div class="filter-controls">
+            <select id="categoryFilterSelect" class="form-control form-control--sm" aria-label="Filter by exact category">
+              <option value="all">All Categories</option>
+            </select>
+            <select id="contactFilterSelect" class="form-control form-control--sm" aria-label="Filter by contact availability">
+              <option value="all">All Contact Statuses</option>
+              <option value="any">Any Contact Info</option>
+              <option value="phone">Phone Available</option>
+              <option value="email">Email Available</option>
+              <option value="website">Website Available</option>
+              <option value="none">No Contact Info</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="table-meta-bar">
+          <span id="visibleCountText" class="visible-count">Showing 0 institutions</span>
+        </div>
+
+        <div class="table-responsive">
+          <table class="results-table">
+            <thead>
+              <tr>
+                <th data-sort-key="name" class="is-sortable is-sorted-asc" title="Sort by Institution Name">
+                  Institution Name <span class="sort-indicator"></span>
+                </th>
+                <th data-sort-key="category" class="is-sortable" title="Sort by Category">
+                  Category <span class="sort-indicator"></span>
+                </th>
+                <th data-sort-key="address" class="is-sortable" title="Sort by Address">
+                  Address <span class="sort-indicator"></span>
+                </th>
+                <th>Phone</th>
+                <th>Email</th>
+                <th>Website</th>
+                <th>Map</th>
+                <th data-sort-key="contact" class="is-sortable" title="Sort by Contact Availability">
+                  Contact Availability <span class="sort-indicator"></span>
+                </th>
+              </tr>
+            </thead>
+            <tbody id="resultsTableBody"></tbody>
+          </table>
+        </div>
+
+        <div id="emptyState" class="empty-state" hidden>
+          <i data-lucide="folder-search" class="empty-state__icon"></i>
+          <h3>No matching institutions found</h3>
+          <p>Try clearing your table search filter, switching category tabs, or expanding your search radius.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <div class="container app-footer__inner">
+      <p>
+        <strong>Institution Finder</strong> — Built with HTML5, CSS3, Vanilla JS, SheetJS &amp; jsPDF.
+        Map data &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> (ODbL).
+      </p>
+      <p class="footer-note">
+        Note: Browser security (CORS) prevents scraping external websites directly; all contact details shown are sourced from public OpenStreetMap tags.
+      </p>
+    </div>
+  </footer>
+</body>
+</html>
